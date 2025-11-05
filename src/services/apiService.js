@@ -77,16 +77,26 @@ export const authService = {
   // 用户注册
   async register(username, password, email, phone) {
     const api = createAxiosInstance();
+    const formData = new FormData();
+    formData.append('username', username);
+    formData.append('password', password);
+    formData.append('email', email);
+    if (phone) {
+      formData.append('phone', phone);
+    }
     return api.post('/user/register', {
-      body: { username, password, email, phone }
+      formData
     });
   },
   
   // 用户登录
   async login(username, password) {
     const api = createAxiosInstance();
+    const formData = new FormData();
+    formData.append('username', username);
+    formData.append('password', password);
     return api.post('/user/login', {
-      body: { username, password }
+      formData
     });
   },
   

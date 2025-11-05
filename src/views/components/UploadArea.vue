@@ -29,8 +29,9 @@
           <div class="image-preview">
             <img :src="watermarkImageUrl" alt="带水印图片预览" class="preview-img" />
             <div class="image-mask">
-              <div class="file-name">{{ watermarkFileList[0].name || '' }}</div>
-              <el-button type="text" class="delete-btn" @click="handleRemove('watermark')">
+              <div class="file-name">{{ watermarkFileList[0]?.name || '' }}</div>
+              <!-- 修复：将 type="text" 替换为 link 属性 -->
+              <el-button link class="delete-btn" @click="handleRemove('watermark')">
                 <el-icon><Delete /></el-icon>
               </el-button>
             </div>
@@ -68,8 +69,9 @@
           <div class="image-preview">
             <img :src="maskImageUrl" alt="掩码图片预览" class="preview-img" />
             <div class="image-mask">
-              <div class="file-name">{{ maskFileList[0].name || '' }}</div>
-              <el-button type="text" class="delete-btn" @click="handleRemove('mask')">
+              <div class="file-name">{{ maskFileList[0]?.name || '' }}</div>
+              <!-- 修复：将 type="text" 替换为 link 属性 -->
+              <el-button link class="delete-btn" @click="handleRemove('mask')">
                 <el-icon><Delete /></el-icon>
               </el-button>
             </div>
@@ -81,7 +83,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete } from '@element-plus/icons-vue'
 
@@ -111,12 +113,12 @@ const maskFileList = ref([])
 // 拖拽状态
 const isDragging = ref(false)
 
-// 监听props变化，更新预览URL
-watch(() => props.watermarkImage, (newFile) => {
+// 监听props变化，更新预览URL（优化：释放旧URL）
+watch(() => props.watermarkImage, (newFile, oldFile) => {
+  if (oldFile && watermarkImageUrl.value) {
+    URL.revokeObjectURL(watermarkImageUrl.value) // 释放旧URL，防止内存泄漏
+  }
   if (newFile) {
-    if (watermarkImageUrl.value) {
-      URL.revokeObjectURL(watermarkImageUrl.value)
-    }
     watermarkImageUrl.value = URL.createObjectURL(newFile)
     watermarkFileList.value = [{ name: newFile.name, url: watermarkImageUrl.value }]
   } else {
@@ -125,11 +127,11 @@ watch(() => props.watermarkImage, (newFile) => {
   }
 }, { immediate: true })
 
-watch(() => props.maskImage, (newFile) => {
+watch(() => props.maskImage, (newFile, oldFile) => {
+  if (oldFile && maskImageUrl.value) {
+    URL.revokeObjectURL(maskImageUrl.value) // 释放旧URL
+  }
   if (newFile) {
-    if (maskImageUrl.value) {
-      URL.revokeObjectURL(maskImageUrl.value)
-    }
     maskImageUrl.value = URL.createObjectURL(newFile)
     maskFileList.value = [{ name: newFile.name, url: maskImageUrl.value }]
   } else {
@@ -137,6 +139,12 @@ watch(() => props.maskImage, (newFile) => {
     maskFileList.value = []
   }
 }, { immediate: true })
+
+// 组件卸载时彻底释放URL
+onUnmounted(() => {
+  if (watermarkImageUrl.value) URL.revokeObjectURL(watermarkImageUrl.value)
+  if (maskImageUrl.value) URL.revokeObjectURL(maskImageUrl.value)
+})
 
 // 处理水印图片上传
 const handleWatermarkUpload = (file) => {
@@ -158,9 +166,12 @@ const handleMaskUpload = (file) => {
 
 // 上传前检查
 const beforeUpload = (file) => {
+  console.log('上传文件:', file.raw);
+  
   // 检查文件类型
-  const isJPG = file.type === 'image/jpeg'
-  const isPNG = file.type === 'image/png'
+  const isJPG = file.raw.type == 'image/jpeg'
+  const isPNG = file.raw.type == 'image/png'
+  console.log('文件类型:', file.raw.type)
   const isImage = isJPG || isPNG
   
   if (!isImage) {
@@ -181,25 +192,19 @@ const beforeUpload = (file) => {
 // 处理移除图片
 const handleRemove = (type) => {
   if (type === 'watermark') {
+    if (watermarkImageUrl.value) URL.revokeObjectURL(watermarkImageUrl.value)
     emit('update:watermarkImage', null)
   } else if (type === 'mask') {
+    if (maskImageUrl.value) URL.revokeObjectURL(maskImageUrl.value)
     emit('update:maskImage', null)
   }
   ElMessage.success('图片已移除')
 }
 
-// 处理拖拽事件
-const handleDragEnter = () => {
-  isDragging.value = true
-}
-
-const handleDragLeave = () => {
-  isDragging.value = false
-}
-
-const handleDrop = () => {
-  isDragging.value = false
-}
+// 拖拽事件
+const handleDragEnter = () => { isDragging.value = true }
+const handleDragLeave = () => { isDragging.value = false }
+const handleDrop = () => { isDragging.value = false }
 </script>
 
 <style scoped>
@@ -318,18 +323,9 @@ const handleDrop = () => {
 }
 
 @keyframes pulse {
-  0% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.3;
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.1);
-    opacity: 0.5;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.3;
-  }
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 0.3; }
+  50% { transform: translate(-50%, -50%) scale(1.1); opacity: 0.5; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0.3; }
 }
 
 :deep(.upload-icon) {
@@ -386,15 +382,10 @@ const handleDrop = () => {
   display: inline-block;
 }
 
-:deep(.el-upload--picture-card:hover .main-text) {
-  color: #1677ff;
-}
+:deep(.el-upload--picture-card:hover .main-text) { color: #1677ff; }
+:deep(.el-upload--picture-card:hover .sub-text) { color: #4096ff; }
 
-:deep(.el-upload--picture-card:hover .sub-text) {
-  color: #4096ff;
-}
-
-/* 覆盖Element UI的上传组件样式 */
+/* 覆盖Element UI上传组件样式 */
 :deep(.el-upload--picture-card) {
   width: 100%;
   height: 360px;
@@ -459,9 +450,7 @@ const handleDrop = () => {
   background: linear-gradient(135deg, #f0f9f0 0%, #e1f3d8 100%);
 }
 
-:deep(.el-upload--picture-card.drag-over .main-text) {
-  color: #67c23a;
-}
+:deep(.el-upload--picture-card.drag-over .main-text) { color: #67c23a; }
 
 :deep(.el-upload-list__item--picture-card) {
   width: 100%;
@@ -495,9 +484,7 @@ const handleDrop = () => {
   background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
 }
 
-.image-preview:hover .preview-img {
-  transform: scale(1.03);
-}
+.image-preview:hover .preview-img { transform: scale(1.03); }
 
 .image-mask {
   position: absolute;
@@ -516,9 +503,7 @@ const handleDrop = () => {
   backdrop-filter: blur(4px);
 }
 
-.image-preview:hover .image-mask {
-  opacity: 1;
-}
+.image-preview:hover .image-mask { opacity: 1; }
 
 .file-name {
   position: absolute;
@@ -538,7 +523,7 @@ const handleDrop = () => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-/* 美化删除按钮 */
+/* 删除按钮样式 */
 .delete-btn {
   background: linear-gradient(135deg, #fff 0%, #f0f0f0 100%);
   color: #ff4d4f;
@@ -576,72 +561,26 @@ const handleDrop = () => {
   color: white;
 }
 
-.delete-btn:hover::before {
-  opacity: 1;
-}
+.delete-btn:hover::before { opacity: 1; }
 
 /* 响应式设计 */
 @media (max-width: 768px) {
-  .upload-area {
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-  }
-  
-  .upload-column {
-    min-width: 100%;
-    max-width: 100%;
-    padding: 20px;
-  }
-  
+  .upload-area { flex-direction: column; align-items: center; gap: 20px; }
+  .upload-column { min-width: 100%; max-width: 100%; padding: 20px; }
   :deep(.el-upload--picture-card),
-  :deep(.el-upload-list__item--picture-card) {
-    height: 280px;
-  }
-  
-  .upload-column h3 {
-    font-size: 18px;
-  }
-  
-  :deep(.upload-icon) {
-    font-size: 40px;
-    width: 70px;
-    height: 70px;
-  }
-  
-  .upload-icon-container::before {
-    width: 90px;
-    height: 90px;
-  }
-  
-  .main-text {
-    font-size: 16px;
-  }
-  
-  .sub-text {
-    font-size: 13px;
-  }
+  :deep(.el-upload-list__item--picture-card) { height: 280px; }
+  .upload-column h3 { font-size: 18px; }
+  :deep(.upload-icon) { font-size: 40px; width: 70px; height: 70px; }
+  .upload-icon-container::before { width: 90px; height: 90px; }
+  .main-text { font-size: 16px; }
+  .sub-text { font-size: 13px; }
 }
 
 @media (max-width: 480px) {
   :deep(.el-upload--picture-card),
-  :deep(.el-upload-list__item--picture-card) {
-    height: 240px;
-  }
-  
-  .upload-column {
-    padding: 16px;
-  }
-  
-  :deep(.upload-icon) {
-    font-size: 36px;
-    width: 60px;
-    height: 60px;
-  }
-  
-  .upload-icon-container::before {
-    width: 80px;
-    height: 80px;
-  }
+  :deep(.el-upload-list__item--picture-card) { height: 240px; }
+  .upload-column { padding: 16px; }
+  :deep(.upload-icon) { font-size: 36px; width: 60px; height: 60px; }
+  .upload-icon-container::before { width: 80px; height: 80px; }
 }
 </style>
