@@ -7,7 +7,7 @@ const baseUrl = 'http://localhost:8060'
 // 创建axios实例
 const apiClient = axios.create({
   baseURL: baseUrl,
-  timeout: 30000,
+  timeout: 3050000,
   headers: {
     'Content-Type': 'multipart/form-data'
   }
